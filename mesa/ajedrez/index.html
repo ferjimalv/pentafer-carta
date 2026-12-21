@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!-- Sin red, a propósito. La pieza impresa dura años y esta página tiene que seguir abriendo el
+     día que no haya wifi en el local: nada de fuentes, iconos ni analítica de fuera. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#133120">
+<title>El reloj · Coffee Corner</title>
+<style>
+:root{ --verde:#133120; --crema:#FAFAD9; --marron:#2C1C17; --sombra:rgba(0,0,0,.28); }
+*{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+html,body{ height:100%; margin:0; }
+body{
+  background:var(--verde); color:var(--crema);
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  display:flex; flex-direction:column; gap:10px; padding:12px 12px calc(12px + env(safe-area-inset-bottom));
+  overscroll-behavior:none; touch-action:manipulation; user-select:none;
+}
+button{ font:inherit; color:inherit; border:none; background:none; cursor:pointer; }
+header{ display:flex; align-items:center; justify-content:space-between; gap:10px; }
+h1{ font-size:15px; letter-spacing:.2em; font-weight:700; margin:0; opacity:.85; }
+#carta{ font-size:14px; padding:8px 13px; border-radius:999px;
+  background:var(--crema); color:var(--verde); font-weight:700; text-decoration:none; }
+
+/* Los dos relojes ocupan TODA la pantalla y se pulsan con el pulgar sin mirar: en una partida
+   miras el tablero, no el móvil. Por eso el botón es el reloj entero y no un botoncito debajo. */
+#mesa{ flex:1; display:flex; flex-direction:column; gap:10px; min-height:0; }
+.reloj{
+  flex:1; min-height:0; border-radius:20px; display:flex; flex-direction:column;
+  align-items:center; justify-content:center; gap:4px; box-shadow:0 2px 0 var(--sombra);
+  font-variant-numeric:tabular-nums; transition:opacity .12s, transform .12s;
+}
+.reloj .quien{ font-size:13px; letter-spacing:.22em; font-weight:700; opacity:.6; }
+.reloj .t{ font-size:clamp(44px,15vw,88px); font-weight:800; line-height:1; }
+.reloj .jugadas{ font-size:12px; opacity:.55; }
+.blancas{ background:var(--crema); color:var(--marron); }
+.negras{ background:var(--marron); color:var(--crema); }
+/* El de arriba girado: los dos jugadores están enfrente, así que uno lee del revés. */
+#arriba{ transform:rotate(180deg); }
+.reloj[data-turno="no"]{ opacity:.34; }
+.reloj[data-agotado="si"]{ outline:3px solid #D96C5F; }
+
+#barra{ display:flex; gap:8px; align-items:center; justify-content:center; }
+#barra button{ padding:11px 15px; border-radius:12px; background:rgba(250,250,217,.12);
+  font-size:14px; font-weight:700; letter-spacing:.04em; }
+#barra button:disabled{ opacity:.35; }
+#ritmos{ display:flex; gap:7px; justify-content:center; flex-wrap:wrap; }
+#ritmos button{ padding:8px 12px; border-radius:999px; font-size:13px;
+  background:rgba(250,250,217,.10); }
+#ritmos button[aria-pressed="true"]{ background:var(--crema); color:var(--verde); }
+#aviso{ text-align:center; font-size:13px; opacity:.75; min-height:1.2em; }
+#reglas{ font-size:13px; line-height:1.5; opacity:.8; }
+#reglas b{ color:#fff; }
+footer{ font-size:11px; opacity:.45; text-align:center; letter-spacing:.06em; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>EL RELOJ</h1>
+  <a id="carta" href="https://carta.pentafer.es/coffee-corner/">Ver la carta</a>
+</header>
+
+<div id="ritmos" role="group" aria-label="Ritmo de juego"></div>
+
+<div id="mesa">
+  <button class="reloj negras" id="arriba" data-lado="n"><span class="quien">NEGRAS</span><span class="t">—</span><span class="jugadas"></span></button>
+  <button class="reloj blancas" id="abajo" data-lado="b"><span class="quien">BLANCAS</span><span class="t">—</span><span class="jugadas"></span></button>
+</div>
+
+<div id="barra">
+  <button id="pausa">Pausa</button>
+  <button id="reiniciar">Reiniciar</button>
+</div>
+<p id="aviso"></p>
+
+<div id="reglas">
+  Pulsa <b>tu propio reloj</b> al terminar tu jugada: el tiempo pasa al otro. Empiezan las blancas, así que las blancas pulsan primero. El botón del medio para la partida —para pedir, para discutir una jugada— y la reanuda quien quiera.
+  <span id="nota-incremento"></span>
+  Si se te acaba el tiempo, pierdes salvo que al otro no le queden piezas para dar mate.
+</div>
+
+<footer>COFFEE CORNER · VIAPOL</footer>
+
+<script>
+"use strict";
+/* ── Por qué esta página existe ────────────────────────────────────────────────────────────
+   El ajedrez no puntúa, así que aquí no hay marcador que llevar. Lo que de verdad le falta a una
+   partida en un bar es un RELOJ: nadie lleva uno, y sin reloj una partida no cabe en un descanso
+   de 15 minutos porque siempre hay alguien pensando. Con reloj, "una partida" pasa a ser "una
+   partida de 10 minutos", que es la que de verdad se juega aquí.
+
+   🔴 Y LA DECISIÓN QUE MÁS IMPORTA: al recargar, la partida se queda EN PAUSA y no sigue
+   corriendo. El tiempo que pasó con la pestaña cerrada no se puede saber —el móvil se bloquea, el
+   navegador congela el temporizador, alguien contesta una llamada—, así que descontarlo sería
+   inventárselo y no descontarlo sería regalar tiempo. Las dos cosas son mentira; pausar es lo
+   único honesto, y además es lo que haría cualquiera con un reloj de verdad. */
+const RITMOS = [
+  { id:"3+2",   min:3,  inc:2  },
+  { id:"5+0",   min:5,  inc:0  },
+  { id:"10+0",  min:10, inc:0  },
+  { id:"15+10", min:15, inc:10 },
+];
+const CLAVE = "cc-ajedrez-v1";
+const $ = (s) => document.querySelector(s);
+
+let S = cargar();
+
+function nuevo(ritmoId){
+  const r = RITMOS.find(x => x.id === ritmoId) || RITMOS[1];
+  return { ritmo:r.id, ms:{ b:r.min*60000, n:r.min*60000 }, jugadas:{ b:0, n:0 },
+           turno:null, corriendo:false, agotado:null };
+}
+function ritmo(){ return RITMOS.find(x => x.id === S.ritmo) || RITMOS[1]; }
+
+function cargar(){
+  try{
+    const g = JSON.parse(localStorage.getItem(CLAVE) || "null");
+    /* Se valida la forma antes de usarla: un localStorage de una version anterior, o a medio
+       escribir, dejaria la pagina en blanco justo cuando alguien la abre en la mesa. */
+    if (g && g.ms && typeof g.ms.b === "number" && typeof g.ms.n === "number" && g.jugadas){
+      g.corriendo = false;            // ver la nota de arriba: al volver, siempre en pausa
+      return g;
+    }
+  }catch(e){ /* ignorado a propósito: si no se puede leer, se empieza de cero */ }
+  return nuevo("5+0");
+}
+function guardar(){
+  try{ localStorage.setItem(CLAVE, JSON.stringify(S)); }catch(e){}
+}
+
+function reloj(ms){
+  if (ms <= 0) return "0:00";
+  const t = Math.ceil(ms/1000), m = Math.floor(t/60), s = t % 60;
+  /* Por debajo de 20 s se enseñan décimas: es cuando la gente mira el reloj de verdad. */
+  if (ms < 20000) return (ms/1000).toFixed(1).replace(".", ",");
+  return m + ":" + String(s).padStart(2, "0");
+}
+
+function pintar(){
+  for (const [lado, id] of [["b","#abajo"], ["n","#arriba"]]){
+    const el = $(id);
+    el.querySelector(".t").textContent = reloj(S.ms[lado]);
+    el.querySelector(".jugadas").textContent = S.jugadas[lado] ? S.jugadas[lado] + " jugadas" : "";
+    el.dataset.turno = (S.turno === null || S.turno === lado) ? "si" : "no";
+    el.dataset.agotado = S.agotado === lado ? "si" : "no";
+  }
+  $("#pausa").textContent = S.corriendo ? "Pausa" : "Seguir";
+  $("#pausa").disabled = S.turno === null || S.agotado !== null;
+  for (const b of document.querySelectorAll("#ritmos button"))
+    b.setAttribute("aria-pressed", String(b.dataset.ritmo === S.ritmo));
+  $("#aviso").textContent =
+    S.agotado ? (S.agotado === "b" ? "Tiempo de las blancas." : "Tiempo de las negras.")
+    : S.turno === null ? "Pulsa el reloj de las blancas para empezar."
+    : !S.corriendo ? "En pausa." : "";
+  const inc = ritmo().inc;
+  $("#nota-incremento").textContent = inc
+    ? "A este ritmo cada jugada te devuelve " + inc + " segundos, así que no te quedas sin tiempo por mover rápido. "
+    : "";
+}
+
+let ultimo = null;
+function latir(){
+  if (S.corriendo && S.turno && S.agotado === null){
+    const ahora = performance.now();
+    if (ultimo !== null){
+      S.ms[S.turno] -= (ahora - ultimo);
+      if (S.ms[S.turno] <= 0){
+        S.ms[S.turno] = 0; S.agotado = S.turno; S.corriendo = false; guardar();
+      }
+    }
+    ultimo = ahora;
+    pintar();
+  } else {
+    ultimo = null;
+  }
+  requestAnimationFrame(latir);
+}
+
+function pulsar(lado){
+  if (S.agotado !== null) return;
+  if (S.turno === null){
+    /* La primera pulsación tiene que ser la de las blancas: son las que salen, y si cualquiera
+       pudiera arrancar el reloj se empezarían partidas con el turno cambiado sin darse cuenta. */
+    if (lado !== "b") { $("#aviso").textContent = "Empiezan las blancas: pulsa el reloj de abajo."; return; }
+    S.turno = "b"; S.corriendo = true; guardar(); pintar(); return;
+  }
+  if (!S.corriendo){ S.corriendo = true; guardar(); pintar(); return; }
+  if (lado !== S.turno) return;          // sólo puede pulsar quien tiene el turno
+  S.ms[lado] += ritmo().inc * 1000;      // incremento Fischer: se suma al TERMINAR la jugada
+  S.jugadas[lado] += 1;
+  S.turno = lado === "b" ? "n" : "b";
+  guardar(); pintar();
+}
+
+for (const id of ["#abajo", "#arriba"])
+  $(id).addEventListener("click", () => pulsar($(id).dataset.lado));
+
+$("#pausa").addEventListener("click", () => {
+  if (S.turno === null || S.agotado !== null) return;
+  S.corriendo = !S.corriendo; guardar(); pintar();
+});
+$("#reiniciar").addEventListener("click", () => { S = nuevo(S.ritmo); guardar(); pintar(); });
+
+const cajaRitmos = $("#ritmos");
+for (const r of RITMOS){
+  const b = document.createElement("button");
+  b.dataset.ritmo = r.id; b.textContent = r.id;
+  b.title = r.min + " minutos" + (r.inc ? " con " + r.inc + " segundos por jugada" : "");
+  b.addEventListener("click", () => {
+    /* Cambiar de ritmo con la partida empezada la reinicia: mezclar dos ritmos en una misma
+       partida deja un reloj que ya no significa nada. Se avisa en vez de hacerlo callando. */
+    if (S.turno !== null && !confirm("Cambiar a " + r.id + " reinicia la partida. ¿Seguimos?")) return;
+    S = nuevo(r.id); guardar(); pintar();
+  });
+  cajaRitmos.appendChild(b);
+}
+
+pintar();
+requestAnimationFrame(latir);
+</script>
+</body>
+</html>
