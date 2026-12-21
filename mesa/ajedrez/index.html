@@ -150,12 +150,16 @@ function pintar(){
   }
   $("#pausa").textContent = S.corriendo ? "Pausa" : "Seguir";
   $("#pausa").disabled = S.turno === null || S.agotado !== null;
-  for (const b of document.querySelectorAll("#ritmos button"))
+  for (const b of document.querySelectorAll("#ritmos button")){
     b.setAttribute("aria-pressed", String(b.dataset.ritmo === S.ritmo));
+    b.disabled = S.turno !== null;      // empezada la partida, el ritmo ya no se toca
+  }
   $("#aviso").textContent =
     S.agotado ? (S.agotado === "b" ? "Tiempo de las blancas." : "Tiempo de las negras.")
     : S.turno === null ? "Pulsa el reloj de las blancas para empezar."
     : !S.corriendo ? "En pausa." : "";
+  if (!$("#aviso").textContent && S.turno !== null)
+    $("#aviso").textContent = "Para cambiar de ritmo, reinicia.";
   const inc = ritmo().inc;
   $("#nota-incremento").textContent = inc
     ? "A este ritmo cada jugada te devuelve " + inc + " segundos, así que no te quedas sin tiempo por mover rápido. "
@@ -211,9 +215,11 @@ for (const r of RITMOS){
   b.dataset.ritmo = r.id; b.textContent = r.id;
   b.title = r.min + " minutos" + (r.inc ? " con " + r.inc + " segundos por jugada" : "");
   b.addEventListener("click", () => {
-    /* Cambiar de ritmo con la partida empezada la reinicia: mezclar dos ritmos en una misma
-       partida deja un reloj que ya no significa nada. Se avisa en vez de hacerlo callando. */
-    if (S.turno !== null && !confirm("Cambiar a " + r.id + " reinicia la partida. ¿Seguimos?")) return;
+    /* Con la partida empezada los ritmos se quedan DESACTIVADOS, no preguntan. Mezclar dos ritmos
+       en una misma partida deja un reloj que ya no significa nada, y un diálogo nativo en mitad de
+       una partida es justo lo que no queremos en esta casa: la salida es "Reiniciar", que ya está
+       ahí y dice lo que hace. */
+    if (S.turno !== null) return;
     S = nuevo(r.id); guardar(); pintar();
   });
   cajaRitmos.appendChild(b);
