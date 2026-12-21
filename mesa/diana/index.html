@@ -168,7 +168,10 @@ h1{ font-size:15px; letter-spacing:.2em; font-weight:700; margin:0; opacity:.85;
         if (v !== null) { j.nom = v.trim().slice(0, 14) || j.nom; guardar(); pintar(); }
       });
       const pts = document.createElement("span");
-      pts.className = "pts"; pts.textContent = j.pts;
+      // 🔴 Con el −5 del tablero un marcador PUEDE ponerse en negativo, y a medio metro, de reojo
+      // y con ruido, «-15» y «15» se parecen demasiado: el que va último parece que va primero.
+      // El signo delante de lo positivo los separa sin que nadie tenga que fijarse.
+      pts.className = "pts"; pts.textContent = (j.pts > 0 ? "+" : "") + j.pts;
       if (acabada() && j.pts === lider) pts.textContent = pts.textContent + " 🏆";
       fila.append(pin, nom, pts);
       if (S.jug.length > 2) {
